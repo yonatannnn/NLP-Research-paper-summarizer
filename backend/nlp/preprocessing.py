@@ -12,10 +12,18 @@ import string
 import re
 
 # Download required NLTK data
+# Try punkt_tab first (newer NLTK versions)
 try:
-    nltk.data.find('tokenizers/punkt')
+    nltk.data.find('tokenizers/punkt_tab')
 except LookupError:
-    nltk.download('punkt', quiet=True)
+    try:
+        nltk.download('punkt_tab', quiet=True)
+    except Exception:
+        # Fallback to old punkt if punkt_tab is not available
+        try:
+            nltk.data.find('tokenizers/punkt')
+        except LookupError:
+            nltk.download('punkt', quiet=True)
 
 try:
     nltk.data.find('corpora/stopwords')

@@ -1,0 +1,141 @@
+.summary-display {
+  margin-top: 30px;
+  animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 2px solid #000000;
+  flex-wrap: wrap;
+  gap: 15px;
+}
+
+.summary-info h2 {
+  color: #000000;
+  margin-bottom: 10px;
+  font-size: 1.8rem;
+}
+
+.summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  font-size: 0.9rem;
+  color: #666666;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.meta-item strong {
+  color: #000000;
+}
+
+.copy-btn {
+  background: #000000;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+}
+
+.copy-btn:hover {
+  background: #333333;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.summary-content {
+  background: #f8f8f8;
+  border-radius: 8px;
+  padding: 25px;
+  margin-bottom: 20px;
+  max-height: 600px;
+  overflow-y: auto;
+  border: 1px solid #cccccc;
+}
+
+.summary-text {
+  line-height: 1.8;
+  color: #000000;
+  font-size: 1.05rem;
+}
+
+.summary-text p {
+  margin-bottom: 15px;
+  text-align: justify;
+}
+
+.summary-text p:last-child {
+  margin-bottom: 0;
+}
+
+.summary-stats {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 20px;
+  background: #f0f0f0;
+  border-radius: 8px;
+  border-left: 4px solid #000000;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  color: #666666;
+  font-weight: 600;
+}
+
+.stat-value {
+  font-size: 1.1rem;
+  color: #000000;
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  .summary-header {
+    flex-direction: column;
+  }
+  
+  .summary-meta {
+    flex-direction: column;
+    gap: 10px;
+  }
+  
+  .copy-btn {
+    width: 100%;
+  }
+  
+  .summary-stats {
+    flex-direction: column;
+  }
+}

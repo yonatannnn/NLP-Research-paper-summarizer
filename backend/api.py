@@ -20,6 +20,9 @@ from preprocessing import TextPreprocessor
 from tfidf_representation import TFIDFRepresentation
 from sentence_scoring import SentenceScorer
 from summarizer import Summarizer
+from textrank import TextRank
+from bert_summarizer import BERTSummarizer
+from evaluation import Evaluator
 
 app = FastAPI(title="Paper Summarization API")
 
@@ -78,8 +81,116 @@ def load_text_file(file_path):
         raise HTTPException(status_code=400, detail=f"Error reading file: {str(e)}")
 
 
+def run_all_approaches(text, top_percent=0.3, reference_summary=None):
+    """
+    Run all three summarization approaches and return results with evaluations.
+    
+    Args:
+        text: Input text to summarize
+        top_percent: Percentage of sentences to include in summary
+        reference_summary: Optional reference summary for evaluation
+        
+    Returns:
+        dict: Results from all three approaches with evaluations
+    """
+    try:
+        # Preprocessing (shared across all methods)
+        preprocessor = TextPreprocessor()
+        sentences, processed_sentences = preprocessor.preprocess_text(text)
+        
+        if len(sentences) == 0:
+            return {
+                "error": "No sentences found in text",
+                "approaches": {}
+            }
+        
+        results = {
+            "num_sentences": len(sentences),
+            "original_length": len(text),
+            "approaches": {}
+        }
+        
+        evaluator = Evaluator() if reference_summary else None
+        
+        # Approach 1: TF-IDF + Statistical Features
+        try:
+            tfidf = TFIDFRepresentation()
+            tfidf_matrix = tfidf.fit_transform(processed_sentences)
+            scorer = SentenceScorer(tfidf_matrix.toarray())
+            scores = scorer.tfidf_combined_statistical()
+            summarizer = Summarizer(sentences, scores)
+            summary = summarizer.generate_summary(top_percent=top_percent)
+            
+            evaluation = None
+            if evaluator and reference_summary:
+                evaluation = evaluator.evaluate(summary, reference_summary)
+            
+            results["approaches"]["tfidf_statistical"] = {
+                "name": "TF-IDF + Statistical Features",
+                "summary": summary,
+                "num_summary_sentences": len(summary.split('. ')),
+                "evaluation": evaluation
+            }
+        except Exception as e:
+            results["approaches"]["tfidf_statistical"] = {
+                "name": "TF-IDF + Statistical Features",
+                "error": str(e)
+            }
+        
+        # Approach 2: TextRank
+        try:
+            textrank = TextRank()
+            scores = textrank.score_sentences(tfidf_matrix.toarray())
+            summarizer = Summarizer(sentences, scores)
+            summary = summarizer.generate_summary(top_percent=top_percent)
+            
+            evaluation = None
+            if evaluator and reference_summary:
+                evaluation = evaluator.evaluate(summary, reference_summary)
+            
+            results["approaches"]["textrank"] = {
+                "name": "TextRank (Graph-Based)",
+                "summary": summary,
+                "num_summary_sentences": len(summary.split('. ')),
+                "evaluation": evaluation
+            }
+        except Exception as e:
+            results["approaches"]["textrank"] = {
+                "name": "TextRank (Graph-Based)",
+                "error": str(e)
+            }
+        
+        # Approach 3: BERT-based
+        try:
+            bert_summarizer = BERTSummarizer()
+            scores = bert_summarizer.score_sentences(sentences)
+            summarizer = Summarizer(sentences, scores)
+            summary = summarizer.generate_summary(top_percent=top_percent)
+            
+            evaluation = None
+            if evaluator and reference_summary:
+                evaluation = evaluator.evaluate(summary, reference_summary)
+            
+            results["approaches"]["bert"] = {
+                "name": "BERT-based Extractive",
+                "summary": summary,
+                "num_summary_sentences": len(summary.split('. ')),
+                "evaluation": evaluation
+            }
+        except Exception as e:
+            results["approaches"]["bert"] = {
+                "name": "BERT-based Extractive",
+                "error": str(e)
+            }
+        
+        return results
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Summarization error: {str(e)}")
+
+
 def run_summarization(text, method_name="tfidf_position", top_percent=0.3):
-    """Run summarization on text."""
+    """Run summarization on text (legacy method for single approach)."""
     try:
         # Preprocessing
         preprocessor = TextPreprocessor()
@@ -106,6 +217,8 @@ def run_summarization(text, method_name="tfidf_position", top_percent=0.3):
             scores = scorer.tfidf_position_bias()
         elif method_name == "tfidf_length":
             scores = scorer.tfidf_length_normalization()
+        elif method_name == "tfidf_statistical":
+            scores = scorer.tfidf_combined_statistical()
         else:
             scores = scorer.tfidf_position_bias()
         
@@ -129,6 +242,67 @@ def read_root():
     return {"status": "ok", "message": "Paper Summarization API"}
 
 
+@app.post("/api/summarize-all")
+async def summarize_paper_all_approaches(
+    file: UploadFile = File(...),
+    top_percent: float = Form(0.3),
+    reference_file: UploadFile = File(None)
+):
+    """
+    Upload a paper (PDF or TXT) and get summaries from all three approaches.
+    Optionally upload a reference summary file for evaluation.
+    """
+    # Validate file type
+    if not (file.filename.endswith('.pdf') or file.filename.endswith('.txt')):
+        raise HTTPException(status_code=400, detail="File must be PDF or TXT")
+    
+    # Validate top_percent
+    if not (0 < top_percent <= 1):
+        raise HTTPException(status_code=400, detail="top_percent must be between 0 and 1")
+    
+    # Save uploaded file temporarily
+    with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as tmp_file:
+        try:
+            # Copy uploaded file to temp file
+            shutil.copyfileobj(file.file, tmp_file)
+            tmp_path = tmp_file.name
+            
+            # Read file content
+            if file.filename.endswith('.pdf'):
+                text = load_pdf_file(tmp_path)
+            else:
+                text = load_text_file(tmp_path)
+            
+            if not text or len(text.strip()) < 100:
+                raise HTTPException(status_code=400, detail="File appears to be empty or too short")
+            
+            # Read reference summary if provided
+            reference_summary = None
+            if reference_file and reference_file.filename:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=Path(reference_file.filename).suffix) as ref_tmp_file:
+                    shutil.copyfileobj(reference_file.file, ref_tmp_file)
+                    ref_tmp_path = ref_tmp_file.name
+                    try:
+                        if reference_file.filename.endswith('.pdf'):
+                            reference_summary = load_pdf_file(ref_tmp_path)
+                        else:
+                            reference_summary = load_text_file(ref_tmp_path)
+                    finally:
+                        if os.path.exists(ref_tmp_path):
+                            os.unlink(ref_tmp_path)
+            
+            # Run all approaches
+            result = run_all_approaches(text, top_percent, reference_summary)
+            result["filename"] = file.filename
+            
+            return JSONResponse(content=result)
+            
+        finally:
+            # Clean up temp file
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+
+
 @app.post("/api/summarize")
 async def summarize_paper(
     file: UploadFile = File(...),
@@ -136,16 +310,16 @@ async def summarize_paper(
     top_percent: float = Form(0.3)
 ):
     """
-    Upload a paper (PDF or TXT) and get a summary.
+    Upload a paper (PDF or TXT) and get a summary (legacy endpoint for single method).
     
-    Methods: first_n, random, tfidf_only, tfidf_position, tfidf_length
+    Methods: first_n, random, tfidf_only, tfidf_position, tfidf_length, tfidf_statistical
     """
     # Validate file type
     if not (file.filename.endswith('.pdf') or file.filename.endswith('.txt')):
         raise HTTPException(status_code=400, detail="File must be PDF or TXT")
     
     # Validate method
-    valid_methods = ["first_n", "random", "tfidf_only", "tfidf_position", "tfidf_length"]
+    valid_methods = ["first_n", "random", "tfidf_only", "tfidf_position", "tfidf_length", "tfidf_statistical"]
     if method not in valid_methods:
         raise HTTPException(status_code=400, detail=f"Method must be one of: {', '.join(valid_methods)}")
     

@@ -115,3 +115,60 @@ class SentenceScorer:
         random_indices = np.random.choice(self.n_sentences, size=min(n, self.n_sentences), replace=False)
         scores[random_indices] = 1.0
         return scores
+    
+    def tfidf_combined_statistical(self, tfidf_weight=0.7, position_weight=0.2, length_weight=0.1, 
+                                    intro_weight=1.5, conclusion_weight=1.3):
+        """
+        Approach 1: TF-IDF + Statistical Features (Enhanced)
+        Combines TF-IDF score, position bias, and length normalization.
+        
+        Args:
+            tfidf_weight: Weight for TF-IDF component (default 0.7)
+            position_weight: Weight for position component (default 0.2)
+            length_weight: Weight for length normalization (default 0.1)
+            intro_weight: Multiplier for first 3 sentences
+            conclusion_weight: Multiplier for last 3 sentences
+            
+        Returns:
+            numpy array: Combined scores for each sentence
+        """
+        # Normalize weights to sum to 1
+        total_weight = tfidf_weight + position_weight + length_weight
+        tfidf_weight /= total_weight
+        position_weight /= total_weight
+        length_weight /= total_weight
+        
+        # 1. TF-IDF component (normalized)
+        tfidf_scores = self.tfidf_sum()
+        if tfidf_scores.max() > 0:
+            tfidf_scores = tfidf_scores / tfidf_scores.max()
+        
+        # 2. Position component
+        position_scores = np.ones(self.n_sentences)
+        # Boost first 3 sentences
+        first_n = min(3, self.n_sentences)
+        position_scores[:first_n] = intro_weight
+        # Boost last 3 sentences
+        last_n = min(3, max(0, self.n_sentences - 3))
+        if last_n < self.n_sentences:
+            position_scores[last_n:] = conclusion_weight
+        # Normalize position scores
+        if position_scores.max() > 0:
+            position_scores = position_scores / position_scores.max()
+        
+        # 3. Length normalization component (penalize very short/long)
+        word_counts = np.array((self.tfidf_matrix > 0).sum(axis=1)).flatten()
+        word_counts = np.where(word_counts == 0, 1, word_counts)
+        # Ideal length is around median, penalize deviations
+        median_length = np.median(word_counts)
+        length_scores = 1.0 / (1.0 + np.abs(word_counts - median_length) / median_length)
+        # Normalize
+        if length_scores.max() > 0:
+            length_scores = length_scores / length_scores.max()
+        
+        # Combine all components
+        combined_scores = (tfidf_weight * tfidf_scores + 
+                          position_weight * position_scores + 
+                          length_weight * length_scores)
+        
+        return combined_scores

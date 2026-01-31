@@ -4,7 +4,15 @@ Handles sentence tokenization, word tokenization, lowercasing,
 stop-word removal, and lemmatization.
 """
 
+import os
 import nltk
+
+# Prefer project-local NLTK data (e.g. from backend/download_nltk_data.py)
+_nlp_dir = os.path.dirname(os.path.abspath(__file__))
+_nltk_data = os.path.join(os.path.dirname(_nlp_dir), "nltk_data")
+if os.path.isdir(_nltk_data):
+    nltk.data.path.insert(0, _nltk_data)
+
 from nltk.tokenize import sent_tokenize, word_tokenize
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
@@ -67,7 +75,10 @@ class TextPreprocessor:
             if len(line) > 20 or ('.' in line and len(line) > 10):
                 cleaned_lines.append(line)
         text = ' '.join(cleaned_lines)
-        
+
+        # Re-normalize whitespace after regex removals may have left gaps
+        text = ' '.join(text.split())
+
         return text
     
     def preprocess_text(self, text):
@@ -103,7 +114,7 @@ class TextPreprocessor:
                 not sentence.lower().startswith('copyright') and
                 not re.match(r'^\d+$', sentence.strip()) and
                 (not sentence.isupper() or len(sentence) > 50)):  # Allow short uppercase if it's long enough
-                filtered_sentences.append(sentence)
+                filtered_sentences.append(' '.join(sentence.split()))
         
         sentences = filtered_sentences
         

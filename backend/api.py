@@ -2,19 +2,31 @@
 FastAPI Backend for Paper Summarization
 """
 
-from fastapi import FastAPI, File, UploadFile, HTTPException, Form
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 import sys
 import os
 from pathlib import Path
+
+# Set NLTK data path first so any nltk import finds backend/nltk_data
+_backend_dir = Path(__file__).resolve().parent
+_nltk_data = _backend_dir / "nltk_data"
+if _nltk_data.is_dir():
+    os.environ["NLTK_DATA"] = str(_nltk_data)
+
+from fastapi import FastAPI, File, UploadFile, HTTPException, Form
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import tempfile
 import shutil
 
 # Add backend/nlp to path
-backend_path = Path(__file__).parent
+backend_path = _backend_dir
 nlp_path = backend_path / "nlp"
 sys.path.insert(0, str(nlp_path))
+
+# Ensure NLTK path is first (in case nltk was already imported)
+import nltk
+if _nltk_data.is_dir():
+    nltk.data.path.insert(0, str(_nltk_data))
 
 from preprocessing import TextPreprocessor
 from tfidf_representation import TFIDFRepresentation
@@ -119,16 +131,18 @@ def run_all_approaches(text, top_percent=0.3, reference_summary=None):
             scorer = SentenceScorer(tfidf_matrix.toarray())
             scores = scorer.tfidf_combined_statistical()
             summarizer = Summarizer(sentences, scores)
-            summary = summarizer.generate_summary(top_percent=top_percent)
-            
+            summary_sentences = summarizer.get_summary_sentences(top_percent=top_percent)
+            summary = ' '.join(summary_sentences)
+
             evaluation = None
             if evaluator and reference_summary:
                 evaluation = evaluator.evaluate(summary, reference_summary)
-            
+
             results["approaches"]["tfidf_statistical"] = {
                 "name": "TF-IDF + Statistical Features",
                 "summary": summary,
-                "num_summary_sentences": len(summary.split('. ')),
+                "sentences": summary_sentences,
+                "num_summary_sentences": len(summary_sentences),
                 "evaluation": evaluation
             }
         except Exception as e:
@@ -142,16 +156,18 @@ def run_all_approaches(text, top_percent=0.3, reference_summary=None):
             textrank = TextRank()
             scores = textrank.score_sentences(tfidf_matrix.toarray())
             summarizer = Summarizer(sentences, scores)
-            summary = summarizer.generate_summary(top_percent=top_percent)
-            
+            summary_sentences = summarizer.get_summary_sentences(top_percent=top_percent)
+            summary = ' '.join(summary_sentences)
+
             evaluation = None
             if evaluator and reference_summary:
                 evaluation = evaluator.evaluate(summary, reference_summary)
-            
+
             results["approaches"]["textrank"] = {
                 "name": "TextRank (Graph-Based)",
                 "summary": summary,
-                "num_summary_sentences": len(summary.split('. ')),
+                "sentences": summary_sentences,
+                "num_summary_sentences": len(summary_sentences),
                 "evaluation": evaluation
             }
         except Exception as e:
@@ -165,16 +181,18 @@ def run_all_approaches(text, top_percent=0.3, reference_summary=None):
             bert_summarizer = BERTSummarizer()
             scores = bert_summarizer.score_sentences(sentences)
             summarizer = Summarizer(sentences, scores)
-            summary = summarizer.generate_summary(top_percent=top_percent)
-            
+            summary_sentences = summarizer.get_summary_sentences(top_percent=top_percent)
+            summary = ' '.join(summary_sentences)
+
             evaluation = None
             if evaluator and reference_summary:
                 evaluation = evaluator.evaluate(summary, reference_summary)
-            
+
             results["approaches"]["bert"] = {
                 "name": "BERT-based Extractive",
                 "summary": summary,
-                "num_summary_sentences": len(summary.split('. ')),
+                "sentences": summary_sentences,
+                "num_summary_sentences": len(summary_sentences),
                 "evaluation": evaluation
             }
         except Exception as e:
@@ -224,12 +242,14 @@ def run_summarization(text, method_name="tfidf_position", top_percent=0.3):
         
         # Generate Summary
         summarizer = Summarizer(sentences, scores)
-        summary = summarizer.generate_summary(top_percent=top_percent)
-        
+        summary_sentences = summarizer.get_summary_sentences(top_percent=top_percent)
+        summary = ' '.join(summary_sentences)
+
         return {
             "summary": summary,
+            "sentences": summary_sentences,
             "num_sentences": len(sentences),
-            "num_summary_sentences": len(summary.split('. ')),
+            "num_summary_sentences": len(summary_sentences),
             "method": method_name
         }
     except Exception as e:

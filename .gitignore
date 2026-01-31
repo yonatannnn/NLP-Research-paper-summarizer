@@ -44,6 +44,10 @@ frontend/yarn-error.log*
 .DS_Store
 Thumbs.db
 
+# Runtime/generated data
+backend/nltk_data/
+logs/
+
 # Data (optional - uncomment if you don't want to track data files)
 # data/papers/*.pdf
 # data/papers/*.txt

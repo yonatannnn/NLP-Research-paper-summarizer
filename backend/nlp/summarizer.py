@@ -21,54 +21,65 @@ class Summarizer:
         self.scores = scores
         self.n_sentences = len(sentences)
     
-    def generate_summary(self, top_n=None, top_percent=None):
+    def _select_sentences(self, top_n=None, top_percent=None):
         """
-        Generate summary by selecting top sentences.
-        
+        Select top sentences by score, ordered by original position.
+
         Args:
             top_n: Number of top sentences to select (if specified)
             top_percent: Percentage of sentences to select (if specified, e.g., 0.3 for 30%)
-            
+
         Returns:
-            str: Generated summary
+            list[str]: Selected sentences in document order, with proper punctuation
         """
         if top_n is None and top_percent is None:
-            # Default to top 30%
             top_percent = 0.3
-        
-        # Determine number of sentences to select
+
         if top_n is not None:
             n_select = min(top_n, self.n_sentences)
         else:
             n_select = max(1, int(self.n_sentences * top_percent))
-        
-        # Rank sentences by score (highest to lowest)
+
         ranked_indices = np.argsort(self.scores)[::-1]
-        
-        # Select top N sentences
-        selected_indices = ranked_indices[:n_select]
-        
-        # Reorder by original position in document
-        selected_indices = np.sort(selected_indices)
-        
-        # Combine selected sentences with proper spacing
-        summary_sentences = [self.sentences[i] for i in selected_indices]
-        
-        # Join sentences properly - ensure proper spacing and punctuation
-        summary = ''
-        for i, sent in enumerate(summary_sentences):
-            sent = sent.strip()
+        selected_indices = np.sort(ranked_indices[:n_select])
+
+        sentences = []
+        for i in selected_indices:
+            sent = self.sentences[i].strip()
             if not sent:
                 continue
-            # Ensure sentence ends with punctuation
-            if not sent[-1] in '.!?':
+            if sent[-1] not in '.!?':
                 sent += '.'
-            # Add space before sentence if not first
-            if i > 0:
-                summary += ' '
-            summary += sent
-        
-        return summary.strip()
+            sentences.append(sent)
+
+        return sentences
+
+    def generate_summary(self, top_n=None, top_percent=None):
+        """
+        Generate summary by selecting top sentences.
+
+        Args:
+            top_n: Number of top sentences to select (if specified)
+            top_percent: Percentage of sentences to select (if specified, e.g., 0.3 for 30%)
+
+        Returns:
+            str: Generated summary as a single joined string
+        """
+        sentences = self._select_sentences(top_n, top_percent)
+        return ' '.join(sentences)
+
+    def get_summary_sentences(self, top_n=None, top_percent=None):
+        """
+        Get the individual summary sentences as a list.
+
+        Args:
+            top_n: Number of top sentences to select (if specified)
+            top_percent: Percentage of sentences to select (if specified, e.g., 0.3 for 30%)
+
+        Returns:
+            list[str]: Selected sentences in document order
+        """
+        return self._select_sentences(top_n, top_percent)
     
     def get_selected_indices(self, top_n=None, top_percent=None):
         """
